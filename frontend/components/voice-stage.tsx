@@ -61,6 +61,7 @@ interface VoiceStageProps {
 }
 
 export function VoiceStage({ activity, analyser, canStart, handsFree, speaking, ready, onToggle }: VoiceStageProps) {
+  const manualRecording = activity === "recording" && !handsFree;
   const state = speaking && (activity === "idle" || (handsFree && (activity === "connecting" || activity === "recording")))
     ? "speaking" : activity;
   const { heading, label, Icon } = {
@@ -81,24 +82,25 @@ export function VoiceStage({ activity, analyser, canStart, handsFree, speaking, 
       <div className="mic-ring">
         <button
           type="button"
-          className="mic-button"
+          className={manualRecording ? "mic-button mic-button-send" : "mic-button"}
           aria-label={handsFree ? "Stop hands-free" : label}
           aria-describedby="voice-instruction"
           disabled={!handsFree && (activity === "processing" || (activity === "idle" && !canStart))}
           onClick={onToggle}
         >
           {handsFree ? <Square size={21} aria-hidden="true" /> : <Icon size={28} strokeWidth={1.7} aria-hidden="true" />}
+          {manualRecording && <span aria-hidden="true">Send</span>}
         </button>
       </div>
       <div className="voice-instruction" id="voice-instruction">
         {handsFree && state === "speaking" ? (
           <span>Speak to interrupt</span>
         ) : activity === "recording" ? (
-          <span>{handsFree ? "Pause after speaking to send" : "Send when you finish speaking"}</span>
+          <span>{handsFree ? "Pause after speaking to send" : "Click Send when you finish speaking"}</span>
         ) : activity === "permission" ? (
           <span>Allow microphone access in your browser</span>
         ) : activity === "processing" ? (
-          <span>Running speech recognition and generating a reply</span>
+          <span>Preparing a spoken reply</span>
         ) : activity === "connecting" ? (
           <span>Opening the local audio stream</span>
         ) : !ready ? (
@@ -107,7 +109,7 @@ export function VoiceStage({ activity, analyser, canStart, handsFree, speaking, 
           <span>A voice turn is in progress</span>
         ) : (
           <>
-            <span className="desktop-hint">Hold <kbd>Space</kbd> to talk</span>
+            <span className="desktop-hint">Click the mic or hold <kbd>Space</kbd> to talk</span>
             <span className="touch-hint">Tap the microphone to talk</span>
           </>
         )}

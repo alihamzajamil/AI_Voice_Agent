@@ -1,4 +1,4 @@
-"""HTTP contract for playing one local voice response."""
+"""HTTP routes for recorded audio and typed messages with spoken replies."""
 
 from base64 import b64encode
 import json
@@ -7,7 +7,7 @@ from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 from starlette.requests import ClientDisconnect
 
 from backend.agents.voice_agent import ModelStatus, TurnTarget, VoiceAgent, VoiceAgentBusy, VoiceInputError, VoiceTurn
@@ -35,6 +35,10 @@ class VoiceOptions(BaseModel):
         if voice not in KOKORO_VOICES:
             raise ValueError(f"Choose one of: {', '.join(KOKORO_VOICES)}")
         return voice
+
+
+class TextMessage(VoiceOptions):
+    message: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1500)]
 
 
 class ReplyAudioDetails(BaseModel):
@@ -172,11 +176,25 @@ async def voice(
     options: Annotated[VoiceOptions, Query()],
     agent: Annotated[VoiceAgent, Depends(get_voice_agent)],
 ) -> VoiceResponse:
-    audio = await _read_audio(request)
+    return await _spoken_reply(await _read_audio(request), response, options, agent)
+
+
+@router.post("/text")
+async def text(
+    options: TextMessage,
+    response: Response,
+    agent: Annotated[VoiceAgent, Depends(get_voice_agent)],
+) -> VoiceResponse:
+    return await _spoken_reply(options.message, response, options, agent)
+
+
+async def _spoken_reply(
+    content: bytes | str, response: Response, options: VoiceOptions, agent: VoiceAgent,
+) -> VoiceResponse:
     turn_id = uuid4().hex
     target = TurnTarget(str(options.conversation_id), turn_id) if options.conversation_id else None
     try:
-        turn = await agent.respond(audio, voice=options.voice, speed=options.speed, target=target)
+        turn = await agent.respond(content, voice=options.voice, speed=options.speed, target=target)
     except VOICE_ERRORS as error:
         raise turn_error(turn_id, error) from error
 
@@ -199,8 +217,8 @@ def describe_turn(turn_id: str, turn: VoiceTurn) -> VoiceResult:
     }))
     return VoiceResult(
         turn_id=turn_id,
-        transcript=turn.transcription.text,
-        language=turn.transcription.language,
+        transcript=turn.content if isinstance(turn.content, str) else turn.content.text,
+        language="und" if isinstance(turn.content, str) else turn.content.language,
         reply=turn.reply.text,
         completion_tokens=turn.reply.completion_tokens,
         audio=ReplyAudioDetails(

@@ -44,7 +44,7 @@ class ModelStatus:
 
 @dataclass(frozen=True)
 class VoiceTurn:
-    transcription: Transcription
+    content: Transcription | str
     reply: ChatReply
     speech: SpeechAudio
     elapsed_seconds: float
@@ -52,7 +52,7 @@ class VoiceTurn:
 
     def timings(self) -> dict[str, float]:
         return {
-            "transcription": round(self.transcription.elapsed_seconds * 1000, 1),
+            "transcription": round(self.content.elapsed_seconds * 1000, 1) if isinstance(self.content, Transcription) else 0.0,
             "generation": round(self.reply.elapsed_seconds * 1000, 1),
             "synthesis": round(self.speech.elapsed_seconds * 1000, 1),
             "total": round(self.elapsed_seconds * 1000, 1),
@@ -99,11 +99,11 @@ class VoiceAgent:
         if self.busy or self._recognition_lock.locked():
             return None
         async with self._recognition_lock:
-            result = await transcribe(audio, threads=2, timeout_seconds=10)
+            result = await transcribe(audio, threads=2, timeout_seconds=10, draft=True)
         return result.text if _has_speech(result.text) else None
 
     async def respond(
-        self, audio: bytes, *, voice: str, speed: float,
+        self, content: bytes | str, *, voice: str, speed: float,
         on_transcription: Callable[[Transcription], Awaitable[None]] | None = None,
         target: TurnTarget | None = None,
         disconnected: asyncio.Event | None = None,
@@ -116,18 +116,26 @@ class VoiceAgent:
             messages = [self._system]
             if target:
                 messages.extend(await self._context(target.conversation_id))
-            try:
-                async with self._recognition_lock:
-                    transcription = await transcribe(audio)
-            except ValueError as error:
-                raise VoiceInputError("invalid_audio", str(error)) from error
-            if not _has_speech(transcription.text):
-                raise VoiceInputError("no_speech", "No speech was recognized. Try a new recording.")
-            if on_transcription is not None:
-                await on_transcription(transcription)
+            if isinstance(content, str):
+                message = content.strip()
+                if not message:
+                    raise VoiceInputError("empty_message", "Enter a message to send.")
+                turn_content: Transcription | str = message
+            else:
+                try:
+                    async with self._recognition_lock:
+                        transcription = await transcribe(content)
+                except ValueError as error:
+                    raise VoiceInputError("invalid_audio", str(error)) from error
+                if not _has_speech(transcription.text):
+                    raise VoiceInputError("no_speech", "No speech was recognized. Try a new recording.")
+                if on_transcription is not None:
+                    await on_transcription(transcription)
+                message = transcription.text
+                turn_content = transcription
 
             _check_connection(disconnected)
-            messages.append(ChatMessage(role="user", content=transcription.text))
+            messages.append(ChatMessage(role="user", content=message))
             reply, tools = await reply_with_tools(self._llama, messages)
             _check_connection(disconnected)
             try:
@@ -138,10 +146,10 @@ class VoiceAgent:
                 raise SpeechSynthesisError("The model reply could not be sent to speech synthesis.") from error
 
             _check_connection(disconnected)
-            turn = VoiceTurn(transcription, reply, speech, perf_counter() - started_at, tools)
+            turn = VoiceTurn(turn_content, reply, speech, perf_counter() - started_at, tools)
             if target:
                 try:
-                    await self._memory.append(target.conversation_id, target.turn_id, transcription.text,
+                    await self._memory.append(target.conversation_id, target.turn_id, message,
                                               reply.text, turn.timings(), list(tools))
                 except ConversationMissing as error:
                     raise VoiceInputError("conversation_missing", "This conversation was removed.") from error

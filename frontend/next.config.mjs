@@ -14,7 +14,7 @@ const nextConfig = {
     proxyTimeout: 180_000,
   },
   async rewrites() {
-    return ["health", "voice", "voice/stream", "conversations", "conversations/:id"].map((route) => ({
+    return ["health", "voice", "text", "voice/stream", "conversations", "conversations/:id"].map((route) => ({
       source: `/api/${route}`,
       destination: `http://127.0.0.1:${backendPort}/api/${route}`,
     }));

@@ -49,7 +49,7 @@ export function Transcript({ turns, draft, playingId, playbackDisabled, onPlayba
                       <ChevronDown size={14} aria-hidden="true" />
                     </summary>
                     <dl>
-                      <div><dt>Transcription</dt><dd>{Math.round(timings.transcription)} ms</dd></div>
+                      {timings.transcription > 0 && <div><dt>Transcription</dt><dd>{Math.round(timings.transcription)} ms</dd></div>}
                       <div><dt>Generation</dt><dd>{Math.round(timings.generation)} ms</dd></div>
                       <div><dt>Synthesis</dt><dd>{Math.round(timings.synthesis)} ms</dd></div>
                       {turn.audio && <div><dt>Speech engine</dt><dd>{turn.audio.engine === "kokoro" ? "Kokoro" : "Piper"}</dd></div>}

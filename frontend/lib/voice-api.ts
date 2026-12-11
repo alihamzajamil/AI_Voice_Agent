@@ -7,19 +7,27 @@ export async function fetchModelHealth(signal: AbortSignal): Promise<ModelHealth
   return result.models ? result : null;
 }
 
-export async function requestVoiceReply(
+export function requestVoiceReply(
   wav: Blob,
   options: VoiceOptions,
   signal: AbortSignal,
 ): Promise<VoiceReply> {
   const query = new URLSearchParams({ voice: options.voice, speed: String(options.speed) });
   if (options.conversation_id) query.set("conversation_id", options.conversation_id);
+  return requestReply(`/api/voice?${query}`, wav, "audio/wav", signal);
+}
+
+export function requestTextReply(message: string, options: VoiceOptions, signal: AbortSignal): Promise<VoiceReply> {
+  return requestReply("/api/text", JSON.stringify({ message, ...options }), "application/json", signal);
+}
+
+async function requestReply(url: string, body: Blob | string, contentType: string, signal: AbortSignal): Promise<VoiceReply> {
   let response: Response;
   try {
-    response = await fetch(`/api/voice?${query}`, {
+    response = await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "audio/wav" },
-      body: wav,
+      headers: { "Content-Type": contentType },
+      body,
       signal,
     });
   } catch (error) {
@@ -37,5 +45,5 @@ export async function requestVoiceReply(
   if (response.status >= 500) {
     throw new Error("The local API is unavailable. Check the FastAPI and llama-server terminals.");
   }
-  throw new Error("The local API could not process this recording.");
+  throw new Error(`The local API could not process this ${typeof body === "string" ? "message" : "recording"}.`);
 }

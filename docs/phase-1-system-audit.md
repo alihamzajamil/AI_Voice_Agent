@@ -103,6 +103,8 @@ Phase 8 added local WebSocket audio streaming and Silero voice activity detectio
 
 Phase 9 added SQLite conversation memory, Qwen tool calls, hands-free playback interruption, and Mac resource monitoring. See the [Phase 9 guide](phase-9-memory-tools.md).
 
+Phase 10 added a repeatable integration suite and tuned live transcription drafts and Kokoro synthesis for the Intel Mac. See the [Phase 10 verification report](phase-10-verification.md).
+
 ## Sources checked
 
 - [llama.cpp install instructions](https://github.com/ggml-org/llama.cpp/blob/master/docs/install.md) and [server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)

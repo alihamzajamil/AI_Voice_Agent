@@ -5,6 +5,7 @@ import wave
 
 import pytest
 
+from backend.voice import whisper
 from backend.voice.whisper import (
     DEFAULT_EXECUTABLE,
     DEFAULT_MODEL,
@@ -43,6 +44,33 @@ async def test_rejects_invalid_audio(audio, message):
 async def test_reports_missing_model(tmp_path):
     with pytest.raises(WhisperError, match="model file is missing"):
         await transcribe(make_wav(), executable=Path(sys.executable), model=tmp_path / "missing.bin")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("seconds, bundled, draft, context", [
+    (1, True, True, "256"), (11, True, True, "678"), (29, True, True, None),
+    (60, True, True, None), (1, False, True, None), (1, True, False, None),
+])
+async def test_reduced_context_is_reserved_for_short_bundled_drafts(monkeypatch, tmp_path, seconds, bundled, draft, context):
+    class Process:
+        returncode = 0
+
+        async def communicate(self, _audio):
+            return b'{"result":{"language":"en"},"transcription":[{"text":"Sample"}]}', b""
+
+    async def start(*args, **_pipes):
+        assert "--language" in args and args[args.index("--language") + 1] == "auto"
+        if context is None:
+            assert "--audio-ctx" not in args
+        else:
+            assert args[args.index("--audio-ctx") + 1] == context
+        return Process()
+
+    monkeypatch.setattr(whisper, "check_installation", lambda *_: None)
+    monkeypatch.setattr(whisper.asyncio, "create_subprocess_exec", start)
+    model = DEFAULT_MODEL if bundled else tmp_path / "custom.bin"
+    result = await transcribe(make_wav(frames=seconds * 16_000), model=model, draft=draft)
+    assert result.text == "Sample" and result.audio_seconds == seconds
 
 
 @pytest.mark.asyncio

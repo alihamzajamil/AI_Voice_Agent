@@ -6,19 +6,22 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useModelHealth } from "../hooks/use-model-health";
 import { useConversations } from "../hooks/use-conversations";
 import { openMicrophone } from "../lib/microphone";
-import { requestVoiceReply } from "../lib/voice-api";
+import { requestTextReply, requestVoiceReply } from "../lib/voice-api";
 import { streamVoiceTurn, VoiceStreamError } from "../lib/voice-stream";
 import { checkWavFile } from "../lib/wav";
 import { VOICES, type ConversationTurn, type ModelHealth, type Voice, type VoiceReply } from "../types/voice";
 import { conversationTitle, Sidebar } from "./sidebar";
+import { TextComposer } from "./text-composer";
 import { Transcript } from "./transcript";
 import { VoiceStage, type Activity } from "./voice-stage";
 
 const THEME_KEY = "local-voice-theme";
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 const GIB = 1024 ** 3;
+const PLAYBACK_NEEDS_CLICK = "Your browser blocked automatic playback. Click Play under the assistant’s reply.";
+const PLAYBACK_FAILED = "The reply could not play. Click Play to try again.";
 
-type InputSource = "button" | "space" | "file" | "hands_free";
+type InputSource = "button" | "space" | "file" | "hands_free" | "text";
 interface PendingTurn {
   controller: AbortController;
   conversationId: string;
@@ -133,7 +136,10 @@ export function VoiceConsole() {
   const conversationDrawer = useRef<HTMLDialogElement>(null);
 
   const ready = health?.status === "ready";
-  const canStart = ready && !health.busy && history.historyReady && !deleting;
+  const canUseText = !!health && health.models.llama === "ready"
+    && (health.models.kokoro !== "missing" || health.models.piper !== "missing")
+    && !health.busy && history.historyReady && !deleting;
+  const canStart = ready && canUseText;
 
   useEffect(() => {
     const audio = player.current;
@@ -163,14 +169,22 @@ export function VoiceConsole() {
         audio.src = url;
       }
       await audio.play();
+      setError((message) => message === PLAYBACK_NEEDS_CLICK || message === PLAYBACK_FAILED ? "" : message);
     } catch (cause) {
-      if (cause instanceof DOMException && (cause.name === "AbortError" || (autoplay && cause.name === "NotAllowedError"))) return;
-      if (!active.current || autoplay) setError("The reply could not play. Use Play to try again.");
+      if (playbackSource.current?.id !== turn.turn_id) return;
+      if (cause instanceof DOMException) {
+        if (cause.name === "AbortError") return;
+        if (autoplay && cause.name === "NotAllowedError") {
+          setError(PLAYBACK_NEEDS_CLICK);
+          return;
+        }
+      }
+      if (!active.current || autoplay || handsFree) setError(PLAYBACK_FAILED);
     }
   }
 
   function beginTurn(source: InputSource) {
-    if (active.current || !canStart) return null;
+    if (active.current || !(source === "text" ? canUseText : canStart)) return null;
     const job: PendingTurn = {
       controller: new AbortController(),
       conversationId: selectedId,
@@ -179,7 +193,7 @@ export function VoiceConsole() {
     active.current = job;
     pauseReply();
     setError("");
-    setActivity(source === "file" ? "processing" : "permission");
+    setActivity(source === "file" || source === "text" ? "processing" : "permission");
     return job;
   }
 
@@ -199,19 +213,25 @@ export function VoiceConsole() {
     history.append(job.conversationId, turn);
   }
 
-  async function uploadWav(file: File) {
-    const job = beginTurn("file");
-    if (!job) return;
+  async function submitMessage(content: File | string) {
+    const job = beginTurn(typeof content === "string" ? "text" : "file");
+    if (!job) return false;
     const { signal } = job.controller;
     try {
-      await checkWavFile(file);
+      if (typeof content !== "string") await checkWavFile(content);
       job.conversationId = await history.ensure(conversation, signal);
-      const turn = await requestVoiceReply(file, { voice, speed, conversation_id: job.conversationId }, signal);
+      const options = { voice, speed, conversation_id: job.conversationId };
+      if (typeof content === "string") setDraft({ conversationId: job.conversationId, text: content, final: true });
+      const turn = typeof content === "string"
+        ? await requestTextReply(content, options, signal)
+        : await requestVoiceReply(content, options, signal);
       signal.throwIfAborted();
       addReply(job, turn);
       if (selection.current === job.conversationId) void playReply(turn, true);
+      return true;
     } catch (cause) {
       if (!signal.aborted) setError(inputError(cause));
+      return false;
     } finally {
       finishTurn(job);
     }
@@ -279,7 +299,7 @@ export function VoiceConsole() {
       finishTurn(job);
       return;
     }
-    if (job.source === "file" || job.send === null) return;
+    if (job.source === "file" || job.source === "text" || job.send === null) return;
     if (job.send) {
       job.send();
       job.send = null;
@@ -402,7 +422,7 @@ export function VoiceConsole() {
               onChange={(event) => {
                 const file = event.currentTarget.files?.[0];
                 event.currentTarget.value = "";
-                if (file) void uploadWav(file);
+                if (file) void submitMessage(file);
               }}
             />
             <div className="flex flex-wrap items-center gap-x-3">
@@ -450,6 +470,8 @@ export function VoiceConsole() {
             </div>
           </div>
 
+          <TextComposer available={canUseText && activity === "idle" && !handsFree} onSend={submitMessage} />
+
           {error && (
             <div className="error-notice">
               <p role="alert">{error}</p>
@@ -463,7 +485,7 @@ export function VoiceConsole() {
             turns={conversation.turns}
             draft={draft?.conversationId === selectedId ? draft : undefined}
             playingId={playingId}
-            playbackDisabled={activity !== "idle"}
+            playbackDisabled={activity !== "idle" && !(handsFree && activity === "recording")}
             onPlayback={(turn) => {
               if (playingId === turn.turn_id) pauseReply();
               else void playReply(turn);

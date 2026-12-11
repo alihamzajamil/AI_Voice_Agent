@@ -8,6 +8,7 @@ from contextlib import suppress
 from dataclasses import dataclass
 from io import BytesIO
 import json
+from math import ceil
 import os
 from pathlib import Path
 from time import perf_counter
@@ -20,6 +21,7 @@ DEFAULT_MODEL = PROJECT_ROOT / "models/ggml-base.bin"
 SAMPLE_RATE = 16_000
 MAX_SECONDS = 60
 MAX_WAV_BYTES = SAMPLE_RATE * MAX_SECONDS * 2 + 64 * 1024
+BASE_AUDIO_CONTEXT = 1500
 
 
 class WhisperError(RuntimeError):
@@ -70,6 +72,7 @@ async def transcribe(
     model: Path = DEFAULT_MODEL,
     threads: int = 4,
     timeout_seconds: float = 60.0,
+    draft: bool = False,
 ) -> Transcription:
     """Run CPU inference with automatic language detection and no audio files."""
     duration = _wav_duration(audio)
@@ -77,12 +80,22 @@ async def transcribe(
         raise ValueError("Threads and timeout must be positive.")
     check_installation(executable, model)
 
+    model_path = model.resolve()
+    audio_context = []
+    if draft and model_path == DEFAULT_MODEL:
+        # The bundled base uses 50 encoder positions per second. Keep 128
+        # positions of tail padding. Final recognition keeps the full context.
+        positions = max(256, ceil(duration * 50) + 128)
+        if positions < BASE_AUDIO_CONTEXT:
+            audio_context = ["--audio-ctx", str(positions)]
+
     started_at = perf_counter()
     try:
         process = await asyncio.create_subprocess_exec(
-            str(executable.resolve()), "--model", str(model.resolve()),
+            str(executable.resolve()), "--model", str(model_path),
             "--file", "-", "--language", "auto", "--threads", str(threads),
             "--no-gpu", "--no-prints", "--output-json", "--output-file", "-",
+            *audio_context,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,

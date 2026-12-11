@@ -293,6 +293,7 @@ button, select { transition: background-color 160ms ease, color 160ms ease, opac
 
 .mic-button:not(:disabled):hover { background: var(--accent-strong); }
 .mic-button:disabled { opacity: 0.47; }
+.mic-button-send { align-content: center; gap: 4px; font-size: 0.8125rem; font-weight: 650; }
 [data-activity="recording"] .mic-ring { border-color: var(--accent); }
 [data-activity="recording"] .mic-button svg { fill: currentColor; width: 21px; height: 21px; }
 .voice-instruction {
@@ -375,6 +376,35 @@ button, select { transition: background-color 160ms ease, color 160ms ease, opac
 
 .select-wrap select:hover { background: var(--hover); }
 .select-wrap > svg { position: absolute; right: 7px; top: 10px; pointer-events: none; }
+
+.text-composer {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 6px 6px 6px 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--panel);
+}
+
+.text-composer:focus-within { border-color: var(--accent); }
+.text-composer input { flex: 1; min-width: 0; color: var(--text); outline: none; }
+.text-composer input::placeholder { color: var(--muted); }
+.text-send-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 11px;
+  border-radius: 6px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+.text-send-button:disabled { opacity: 0.45; }
+.text-send-button:not(:disabled):hover { background: var(--accent-strong); }
 
 .error-notice {
   display: flex;

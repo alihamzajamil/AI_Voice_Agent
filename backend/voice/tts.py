@@ -16,6 +16,7 @@ from kokoro_onnx import Kokoro
 import numpy as np
 import onnxruntime as ort
 from piper_tts import PiperVoice, SynthesisConfig
+from psutil import cpu_count
 
 
 MODELS_DIR = Path(__file__).resolve().parents[2] / "models"
@@ -135,7 +136,7 @@ class TextToSpeech:
             model = self._require_asset(KOKORO_MODEL)
             voices = self._require_asset(KOKORO_VOICE_PACK)
             options = ort.SessionOptions()
-            options.intra_op_num_threads = 4
+            options.intra_op_num_threads = min(6, cpu_count(logical=False) or 4)
             options.inter_op_num_threads = 1
             session = ort.InferenceSession(
                 str(model), sess_options=options, providers=["CPUExecutionProvider"]
