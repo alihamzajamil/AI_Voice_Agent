@@ -5,8 +5,13 @@ description = "Local-first AI voice assistant backend"
 requires-python = ">=3.12,<3.13"
 dependencies = [
     "aiosqlite>=0.21,<1.0",
+    "anyio>=4,<5",
     "fastapi>=0.115,<1.0",
     "httpx>=0.28,<1.0",
+    "kokoro-onnx==0.6.1",
+    "numpy>=2.0.2,<3",
+    "onnxruntime==1.23.2",
+    "piper-tts==1.9.0",
     "psutil>=6.0,<8.0",
     "pydantic-settings>=2.7,<3.0",
     "sqlalchemy[asyncio]>=2.0,<3.0",

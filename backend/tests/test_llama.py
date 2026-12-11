@@ -21,7 +21,7 @@ async def test_sends_history_to_loopback_chat_endpoint():
         assert str(request.url) == "http://127.0.0.1:9931/v1/chat/completions"
         payload = json.loads(request.content)
         assert payload["model"] == MODEL_ALIAS
-        assert payload["messages"] == [message.model_dump() for message in messages]
+        assert payload["messages"] == [message.model_dump(exclude_none=True) for message in messages]
         assert payload["max_tokens"] == 128
         return httpx.Response(200, json={
             "choices": [{"message": {"content": " Juniper "}, "finish_reason": "stop"}],
@@ -61,6 +61,20 @@ async def test_reports_timeout():
 def test_rejects_blank_message():
     with pytest.raises(ValidationError):
         ChatMessage(role="user", content="  ")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status_code, body, state",
+    [(200, {"status": "ok"}, "ready"), (503, {}, "loading"), (200, {}, "unavailable")],
+)
+async def test_interprets_llama_server_health(status_code, body, state):
+    def respond(request):
+        assert request.url.path == "/health"
+        return httpx.Response(status_code, json=body)
+
+    async with LlamaClient(transport=httpx.MockTransport(respond)) as client:
+        assert await client.health() == state
 
 
 @pytest.mark.asyncio

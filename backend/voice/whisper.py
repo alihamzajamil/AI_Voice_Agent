@@ -34,6 +34,15 @@ class Transcription:
     elapsed_seconds: float
 
 
+def check_installation(
+    executable: Path = DEFAULT_EXECUTABLE, model: Path = DEFAULT_MODEL
+) -> None:
+    if not executable.is_file() or not os.access(executable, os.X_OK):
+        raise WhisperError(f"Whisper executable is missing or cannot run: {executable}")
+    if not model.is_file():
+        raise WhisperError(f"Whisper model file is missing: {model}")
+
+
 def _wav_duration(audio: bytes) -> float:
     if len(audio) > MAX_WAV_BYTES:
         raise ValueError("WAV file exceeds the size limit for a single voice turn.")
@@ -66,10 +75,7 @@ async def transcribe(
     duration = _wav_duration(audio)
     if threads < 1 or timeout_seconds <= 0:
         raise ValueError("Threads and timeout must be positive.")
-    if not executable.is_file() or not os.access(executable, os.X_OK):
-        raise WhisperError(f"Whisper executable is missing or cannot run: {executable}")
-    if not model.is_file():
-        raise WhisperError(f"Whisper model file is missing: {model}")
+    check_installation(executable, model)
 
     started_at = perf_counter()
     try:

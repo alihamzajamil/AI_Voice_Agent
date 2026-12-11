@@ -13,6 +13,6 @@ fi
 
 exec "$server" --model "$model" --alias qwen2.5-1.5b-instruct \
     --host 127.0.0.1 --port "${LLAMA_PORT:-9931}" --offline \
-    --device none --n-gpu-layers 0 --fit off --ctx-size 2048 \
+    --device none --n-gpu-layers 0 --fit off --ctx-size 4096 --jinja \
     --threads 4 --threads-batch 4 --parallel 1 \
     --no-ui --no-agent --cors-origins localhost

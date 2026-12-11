@@ -93,6 +93,16 @@ Phase 3 installed and tested Whisper.cpp on the Intel CPU. See the [Phase 3 repo
 
 Phase 4 installed and tested Qwen2.5 1.5B with the local llama.cpp server. See the [Phase 4 report](phase-4-llama.md) for the setup and measured timings.
 
+Phase 5 installed and tested CPU synthesis with Kokoro and the Piper fallback. See the [Phase 5 report](phase-5-tts.md) for the voice credits and measured timings.
+
+Phase 6 connected the three engines through a local FastAPI endpoint and verified a complete voice turn. See the [Phase 6 API guide](phase-6-voice-api.md) for setup and measured timings.
+
+Phase 7 added the Next.js voice console and verified upload, microphone capture with simulated input, and playback through the local models. See the [Phase 7 frontend guide](phase-7-frontend.md) for browser checks and launch commands.
+
+Phase 8 added local WebSocket audio streaming and Silero voice activity detection using the installed Intel ONNX Runtime. See the [Phase 8 guide](phase-8-realtime-audio.md) for setup and the audio protocol.
+
+Phase 9 added SQLite conversation memory, Qwen tool calls, hands-free playback interruption, and Mac resource monitoring. See the [Phase 9 guide](phase-9-memory-tools.md).
+
 ## Sources checked
 
 - [llama.cpp install instructions](https://github.com/ggml-org/llama.cpp/blob/master/docs/install.md) and [server documentation](https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md)
